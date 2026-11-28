@@ -431,6 +431,7 @@ from .routes_admin import router as _admin_router
 from .routes_docs import router as _docs_router
 from .routes_graph import router as _graph_router
 from .routes_kb import router as _kb_router
+from .routes_order import router as _order_router
 from .routes_project import router as _project_router
 from .routes_search import router as _search_router
 from .routes_store import router as _store_router
@@ -444,3 +445,4 @@ router.include_router(_project_router)
 router.include_router(_store_router)
 router.include_router(_graph_router)
 router.include_router(_xlsx_router)
+router.include_router(_order_router)
