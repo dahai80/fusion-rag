@@ -28,9 +28,12 @@ class GitLoader:
         target = os.path.join(self.work_dir, repo_url.split("/")[-1].replace(".git", ""))
         if os.path.exists(target):
             logger.info("Git repo already cloned at %s, pulling latest", target)
-            self._run_git(["pull", "--ff-only"], cwd=target)
+            self._run_git(["git", "pull", "--ff-only"], cwd=target)
             return target
         # F3: disable hooks to block post-checkout RCE; set core.hooksPath=/dev/null.
+        # --no-install-hooks is belt-and-suspenders on top of the hooksPath
+        # override; older git builds reject the flag, so fall back to the
+        # hooksPath-only form (the config guard is the actual protection).
         cmd = [
             "git",
             "clone",
@@ -44,7 +47,14 @@ class GitLoader:
             repo_url,
             target,
         ]
-        self._run_git(cmd)
+        try:
+            self._run_git(cmd)
+        except RuntimeError as e:
+            if "no-install-hooks" not in str(e):
+                raise
+            logger.warning("git build lacks --no-install-hooks; retrying with hooksPath guard only")
+            cmd.pop(cmd.index("--no-install-hooks"))
+            self._run_git(cmd)
         logger.info("Cloned %s (branch=%s) to %s", repo_url, branch, target)
         return target
 
@@ -71,17 +81,52 @@ class GitLoader:
         return all_files
 
     async def clone_and_index(
-        self, repo_url: str, branch: str = "main", patterns: list[str] | None = None, depth: int = 1
+        self,
+        repo_url: str,
+        branch: str = "main",
+        patterns: list[str] | None = None,
+        depth: int = 1,
+        incremental: bool = False,
     ) -> list[dict[str, Any]]:
         # F4 fix: async + await parser.parse (was sync call to async -> coroutine,
         # AttributeError swallowed by broad except -> always returned []). M6: cleanup work_dir.
+        # Issue #167 (incremental): when incremental=True and a prior index state
+        # exists for this work_dir, only files changed since the last indexed
+        # commit are returned (added/modified). Deleted files cannot be
+        # un-ingested here (KB-level dedupe is out of scope) — they are reported
+        # in last_index_info["deleted"] for the caller to handle.
         from ..engine.document import DocumentParser
 
         owns = self._owns_work_dir
         parser = DocumentParser()
+        self.last_index_info = {}
         try:
             repo_path = self.clone(repo_url, branch=branch, depth=depth)
+            head = self._run_git(["git", "rev-parse", "HEAD"], cwd=repo_path)
+            state_path = os.path.join(repo_path, ".fusion-index-state")
+            prev_head: str | None = None
+            if incremental and os.path.exists(state_path):
+                with open(state_path, encoding="utf-8") as f:
+                    prev_head = f.read().strip() or None
+            changed_rel: set[str] | None = None
+            deleted_rel: list[str] = []
+            if prev_head and prev_head != head:
+                out = self._run_git(["git", "diff", "--name-only", f"{prev_head}..{head}"], cwd=repo_path)
+                changed_rel = {ln.strip() for ln in out.splitlines() if ln.strip()}
+            elif prev_head == head:
+                changed_rel = set()
             files = self.list_files(repo_path, patterns=patterns)
+            if changed_rel is not None:
+                present = {os.path.relpath(f, repo_path).replace(os.sep, "/") for f in files}
+                deleted_rel = sorted(p for p in changed_rel if p not in present) if prev_head != head else []
+                files = [f for f in files if os.path.relpath(f, repo_path).replace(os.sep, "/") in changed_rel]
+                logger.info(
+                    "incremental index %s: %d changed file(s) since %s, %d deleted",
+                    repo_url,
+                    len(files),
+                    prev_head[:12],
+                    len(deleted_rel),
+                )
             results = []
             for fpath in files:
                 try:
@@ -101,6 +146,17 @@ class GitLoader:
                 except Exception as e:
                     logger.warning("Failed to parse %s: %s", fpath, e)
             logger.info("Indexed %d/%d files from %s", len(results), len(files), repo_url)
+            # Persist index state only after a successful pass so a failed run
+            # re-indexes the same range next time.
+            with open(state_path, "w", encoding="utf-8") as f:
+                f.write(head)
+            self.last_index_info = {
+                "mode": "incremental" if changed_rel is not None else "full",
+                "head": head,
+                "base": prev_head,
+                "changed": len(files),
+                "deleted": deleted_rel,
+            }
             return results
         finally:
             if owns:
