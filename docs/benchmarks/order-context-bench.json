@@ -1,0 +1,15 @@
+{
+  "generated_at": "2026-11-29T01:17:58",
+  "synthetic_loc": 48130,
+  "files": 625,
+  "chunks": 625,
+  "index_seconds": 61.3,
+  "loc_per_minute": 47142,
+  "query_p95_ms": 22.5,
+  "hit_rate": 1.0,
+  "acceptance": {
+    "index_under_10min": true,
+    "query_p95_under_500ms": true,
+    "purge_clean": true
+  }
+}

@@ -51,6 +51,10 @@ class OrderContextManager:
         # In-process lifecycle state; the KB itself persists, TTL metadata
         # lives in the KB description so purge_expired survives a restart.
         self._orders: dict[str, dict[str, Any]] = {}
+        # repo_url → persistent clone dir (issue #167 incremental): reusing the
+        # work dir turns every re-index into a fetch + changed-file diff instead
+        # of a full re-clone + full re-parse.
+        self._repo_dirs: dict[str, str] = {}
 
     # ── lifecycle ──
 
@@ -64,6 +68,7 @@ class OrderContextManager:
         acl: dict | None = None,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
         patterns: list[str] | None = None,
+        contextualize: bool = False,
     ) -> dict[str, Any]:
         from .._validators import validate_git_url, validate_identifier
 
@@ -105,8 +110,26 @@ class OrderContextManager:
 
         from ..connectors.git_loader import GitLoader
 
-        loader = GitLoader(acl=acl)
-        docs = await loader.clone_and_index(repo_url, branch=branch, patterns=patterns)
+        work_dir = self._repo_dirs.get(repo_url)
+        if work_dir is None:
+            # Persistent clone dir owned by the manager (not the loader): the
+            # loader would rmtree a temp dir in its finally block, which would
+            # defeat the state file this incremental path relies on.
+            import tempfile
+
+            work_dir = tempfile.mkdtemp(prefix="fusion_order_git_")
+            self._repo_dirs[repo_url] = work_dir
+        loader = GitLoader(work_dir=work_dir, acl=acl)
+        is_reindex = os.path.exists(os.path.join(work_dir, ".fusion-index-state"))
+        docs = await loader.clone_and_index(repo_url, branch=branch, patterns=patterns, incremental=is_reindex)
+        info = getattr(loader, "last_index_info", {}) or {}
+        logger.info(
+            "order %s repo load: mode=%s changed=%s deleted=%s",
+            order_id,
+            info.get("mode"),
+            info.get("changed"),
+            len(info.get("deleted") or []),
+        )
         # Each parsed doc goes through the route-layer inline ingest path so it
         # runs the FULL pipeline (chunk → embed → vectors+BM25+metadata), the
         # same contract every other ingest path uses.
@@ -126,6 +149,12 @@ class OrderContextManager:
                         # GitLoader stamps repo-level ACL inside metadata; the
                         # ingest path captures per-doc ACL from the top key.
                         "acl": meta.get("acl"),
+                        # Default OFF for repo ingest: contextualization is one
+                        # serial LLM call PER FILE — a 600-file repo would spend
+                        # ~100 min in LLM round-trips and blow the issue
+                        # acceptance (<10 min index). Code chunks carry their
+                        # own symbols; callers opt in per request.
+                        "contextualize": contextualize,
                     },
                 )
                 results.append(r)

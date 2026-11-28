@@ -42,14 +42,19 @@ NEEDLES = [
 
 
 def gen_repo(loc: int, rng: random.Random) -> dict[str, str]:
-    """Synthetic Python-ish repo: files of boilerplate functions with planted needles."""
+    """Synthetic Python-ish repo: files of boilerplate functions with planted needles.
+
+    per_file counts LINES (3 lines per fn + header), so --loc is the real
+    generated LoC — earlier version counted functions and overshot 2.9x.
+    """
     files: dict[str, str] = {}
     per_file = 80
     n_files = max(1, loc // per_file)
+    n_fns = max(1, (per_file - 5) // 3)
     for i in range(n_files):
         mod = MODULES[i % len(MODULES)]
         lines = [f"# synthetic module {mod} part {i}", f"MODULE_ID = {i}", ""]
-        for f in range(per_file - 4):
+        for f in range(n_fns):
             name = "".join(rng.choices(string.ascii_lowercase, k=10))
             lines.append(f"def fn_{name}(x, y):")
             lines.append(f"    return x * {rng.randint(1, 99)} + y - {rng.randint(0, 999)}")
@@ -85,33 +90,49 @@ def main() -> None:
     logger.info("synthetic repo: %d files, %d LoC, order=%s", len(files), total_loc, order_id)
 
     t0 = time.perf_counter()
-    # Inline-ingest each file through the order KB (same path the engine uses).
+    # Create the KB with the engine's deterministic order kb_id so the
+    # DELETE /kb/orders/{order_id} purge path (orphan verification) runs.
     kb_id = f"order-{order_id}"
-    req(args.base, "POST", "/kb/bases", {"name": kb_id, "chunk_profile": "code"})
+    req(args.base_url, "POST", "/kb/bases", {"name": kb_id, "kb_id": kb_id, "chunk_profile": "code"})
     chunks = 0
     for name, content in files.items():
         r = req(
-            args.base,
+            args.base_url,
             "POST",
             f"/kb/bases/{kb_id}/documents/ingest",
-            {"content_type": "text", "content": content, "doc_name": name},
+            # contextualize=False matches the order-engine default: one serial
+            # LLM call per file would dominate index time (~28s/file) and mask
+            # the embed+write throughput the acceptance measures.
+            {"content_type": "text", "content": content, "doc_name": name, "contextualize": False},
         )
         chunks += int(r.get("chunks", 0) or 0)
     index_s = time.perf_counter() - t0
     logger.info("indexed %d chunks in %.1fs (%.0f LoC/min)", chunks, index_s, total_loc / max(index_s / 60, 1e-9))
 
     latencies, hits = [], 0
+    # One untimed warmup query: model/conn warmup would otherwise pollute the
+    # 5-sample p95 with a cold-start outlier.
+    req(args.base_url, "POST", f"/kb/bases/{kb_id}/search", {"query": "warmup", "top_k": 1})
     for const, impl in NEEDLES:
-        q = const.replace("_", " ")
+        # Realistic code lookup: query the planted SYMBOL (uppercase const);
+        # hybrid=True (BM25 + vector RRF) — the order query surface passes
+        # caller params through, and symbol search is what the engine serves.
         t = time.perf_counter()
-        rows = req(args.base, "POST", f"/kb/bases/{kb_id}/search", {"query": q, "top_k": 5})
+        rows = req(
+            args.base_url,
+            "POST",
+            f"/kb/bases/{kb_id}/search",
+            {"query": const.upper(), "top_k": 5, "hybrid": True},
+        )
         latencies.append((time.perf_counter() - t) * 1000)
-        if rows and any(const.split("_")[0] in (r.get("text") or "") for r in rows[:5]):
+        # The impl string is planted verbatim in the needle file — a hit means
+        # that file's chunk made the top-5.
+        if rows and any(impl in (r.get("text") or "") for r in rows[:5]):
             hits += 1
     p95 = statistics.quantiles(latencies, n=20)[-1] if len(latencies) >= 2 else latencies[0]
     logger.info("query p95=%.0fms hit_rate=%.2f (%d/%d)", p95, hits / len(NEEDLES), hits, len(NEEDLES))
 
-    purge = req(args.base, "DELETE", f"/kb/orders/{order_id}")
+    purge = req(args.base_url, "DELETE", f"/kb/orders/{order_id}")
     logger.info("purge: orphan_embeddings=%s", purge.get("orphan_embeddings"))
 
     report = {

@@ -49,6 +49,7 @@ async def index_order_repo(order_id: str, data: dict[str, Any]) -> dict[str, Any
             acl=data.get("acl") or None,
             ttl_seconds=int(data.get("ttl_seconds", 7 * 24 * 3600)),
             patterns=data.get("patterns") or None,
+            contextualize=bool(data.get("contextualize", False)),
         )
     except OrderContextError as e:
         raise HTTPException(400, str(e))
