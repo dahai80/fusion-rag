@@ -250,6 +250,10 @@ Qdrant 不可达时的预期表现：**写入（ingest）响亮失败** —— u
 
 ## 更新日志
 
+### v0.8.49
+
+- **订单级代码库上下文引擎（issue #167）** —— 补齐 Repo-Wiki 对标差距：订单建立时通过 GitLoader + 完整 ingest 管线把客户仓库索引进独立 per-order KB（`order-{order_id}`，tenant 戳、code chunk profile）。新增 `POST /kb/orders/{id}/repo`（幂等索引）、`POST /kb/orders/{id}/query`（委托常规混合检索，rerank/过滤全适用）、`GET`/`DELETE /kb/orders/{id}`（清除 + 孤儿校验：stores 目录必须消失）、`POST /kb/orders/purge-expired`（TTL 回收，`expires_at` 存 KB description 可跨重启）。机密订单（identity #119 数据分级标记）硬性本地化：配置了云端 embedding 回退时直接 400 拒绝 —— 可见错误优于静默泄露。`scripts/order_context_bench.py` 跑验收基准（50k-LoC 合成仓库：索引 < 10 分钟、查询 p95 < 500 ms、清除无孤儿）。cowork 节点接入与 orchestrator 出口规则是本 HTTP 契约的消费侧。
+
 ### v0.8.48
 
 - **源码纯英文化 + console-script 入口（issue #165）** —— `fusion_rag/` 下 25 个源文件中的中文注释、docstring 片段与遗留生成器指令全部译为自然英文（源码仅英文硬约束）。功能性中文保留：query-router 关键词表、CJK 正则字符类、BM25 基准语料字符串，以及用户可见产品文案（`label_zh` 阶段标签、`[已作废版本]` 引用前缀、BNUP 语料文本）。同时修复审计 P2：`fusion-rag` 现为注册的 console script（`fusion_rag.api.server:main`）—— 与 `python -m fusion_rag.api.server` 完全同一启动路径（env 解析 + 启动探针 + serve），`pip install` 后即是可运行命令。

@@ -676,6 +676,10 @@ ruff check fusion_rag/
 
 ---
 
+## What's New in v0.8.49
+
+- **Order-scoped codebase context engine (issue #167)** — closes the Repo-Wiki parity gap for factory runs: customer repos are ingested at order time into a dedicated per-order KB (`order-{order_id}`, tenant-stamped, code chunk profile) via GitLoader + the full ingest pipeline. New surface `POST /kb/orders/{id}/repo` (idempotent index), `POST /kb/orders/{id}/query` (delegates to the regular hybrid search — rerank/filters apply), `GET`/`DELETE /kb/orders/{id}` (purge with orphan verification: the stores dir must be gone), `POST /kb/orders/purge-expired` (TTL reaping, `expires_at` survives restarts in the KB description). Confidential orders (identity #119 data-classification flag) are HARD-LOCAL: ingest is rejected with a visible 400 when a cloud embedding fallback is configured. `scripts/order_context_bench.py` runs the acceptance benchmark (50k-LoC synthetic repo: index < 10 min, query p95 < 500 ms, purge clean). Cowork-node integration and orchestrator egress wiring are the consumers' side of this HTTP contract.
+
 ## What's New in v0.8.48
 
 - **English-only source cleanup + console-script entry point (issue #165)** — all Chinese comments, docstring fragments, and leftover generator-instruction artifacts across 25 source files under `fusion_rag/` translated to natural English (English-only source constraint). Functional Chinese stays: query-router keyword lists, CJK regex char classes, BM25 benchmark corpus strings, and user-facing product strings (`label_zh` stage labels, the `[已作废版本]` citation prefix, BNUP corpus text). Also fixes the audit's P2: `fusion-rag` is now a registered console script (`fusion_rag.api.server:main`) — same boot path as `python -m fusion_rag.api.server` (env resolution + startup probes + serve), so `pip install` gives you a runnable command.
