@@ -18,6 +18,9 @@ import {
 } from "../api";
 import { t } from "../i18n";
 import { sdk } from "../sdk";
+import { AppWindow } from "../components/AppWindow";
+import { ThemeToggle } from "../components/ThemeToggle";
+import { ArrowLeft } from "lucide-react";
 
 // Issue #113: admin page — ACL rules, audit log export, API-key management.
 // Scope note: permissions + keys are per-service (not per-KB) in the UI;
@@ -37,35 +40,45 @@ export function AdminPage() {
     }, []);
 
     return (
-        <div className="mx-auto max-w-5xl space-y-4 px-4 py-4">
-            <header className="flex items-center justify-between border-b border-border pb-4">
-                <h1 className="text-lg font-semibold tracking-tight text-text-primary">
-                    {t("管理", "Admin")}
-                </h1>
-                <a href="#/" className="text-xs text-brand hover:underline">
-                    {t("返回控制台", "Back to console")}
-                </a>
-            </header>
-            <section className="rounded-card border border-border bg-bg-elevated p-4">
-                <div className="mb-3 flex items-center gap-2 text-sm text-text-primary">
-                    <span>{t("知识库", "KB")}</span>
-                    <select
-                        value={kbId}
-                        onChange={(e) => setKbId(e.target.value)}
-                        className="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text-primary outline-none focus:border-brand"
+        <AppWindow
+            title={t("管理", "Admin")}
+            toolbar={
+                <>
+                    <a
+                        href="#/"
+                        className="flex h-7 items-center gap-1 rounded-full px-3 text-xs text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary"
                     >
-                        {(kbs ?? []).map((k) => (
-                            <option key={k.id} value={k.id}>
-                                {k.name} ({k.id})
-                            </option>
-                        ))}
-                    </select>
+                        <ArrowLeft size={12} />
+                        {t("返回控制台", "Back to console")}
+                    </a>
+                    <ThemeToggle />
+                </>
+            }
+        >
+            <main className="min-h-0 flex-1 overflow-y-auto p-4">
+                <div className="mx-auto max-w-4xl space-y-4">
+                    <section className="rounded-2xl border border-border bg-bg-elevated p-4 shadow-sm shadow-zinc-900/5">
+                        <div className="mb-3 flex items-center gap-2 text-sm text-text-primary">
+                            <span>{t("知识库", "KB")}</span>
+                            <select
+                                value={kbId}
+                                onChange={(e) => setKbId(e.target.value)}
+                                className="rounded-lg border border-border bg-bg px-2 py-1 text-xs text-text-primary outline-none focus:border-brand"
+                            >
+                                {(kbs ?? []).map((k) => (
+                                    <option key={k.id} value={k.id}>
+                                        {k.name} ({k.id})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        {kbId ? <AclSection kbId={kbId} /> : <SkeletonLines rows={2} />}
+                    </section>
+                    {kbId ? <AuditSection kbId={kbId} /> : null}
+                    <KeysSection />
                 </div>
-                {kbId ? <AclSection kbId={kbId} /> : <SkeletonLines rows={2} />}
-            </section>
-            {kbId ? <AuditSection kbId={kbId} /> : null}
-            <KeysSection />
-        </div>
+            </main>
+        </AppWindow>
     );
 }
 

@@ -15,6 +15,7 @@ import {
 } from "../api";
 import { sdk } from "../sdk";
 import { t } from "../i18n";
+import { SegmentedTabs } from "../components/SegmentedTabs";
 import { ChatPanel } from "./ChatPanel";
 import { GraphPanel } from "./GraphPanel";
 import { PipelinePanel } from "./PipelinePanel";
@@ -41,7 +42,7 @@ export function KbDetail({
 
     if (!kb) {
         return (
-            <div className="rounded-card border border-dashed border-border md:col-span-3">
+            <div className="rounded-2xl border border-dashed border-border">
                 <EmptyState
                     title={t(
                         "选择左侧知识库，或新建一个",
@@ -80,8 +81,8 @@ export function KbDetail({
     ];
 
     return (
-        <main className="space-y-4 md:col-span-3">
-            <div className="rounded-card border border-border bg-bg-elevated p-4">
+        <main className="space-y-4">
+            <div className="rounded-2xl border border-border bg-bg-elevated p-4 shadow-sm shadow-zinc-900/5">
                 <div className="flex items-center justify-between gap-2">
                     <h2 className="min-w-0 truncate text-sm font-semibold text-text-primary">
                         {kb.name}{" "}
@@ -92,27 +93,18 @@ export function KbDetail({
                     <button
                         type="button"
                         onClick={() => setConfirmOpen(true)}
-                        className="shrink-0 rounded-md border border-border px-3 py-1.5 text-xs text-error hover:bg-bg-muted"
+                        className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs text-error transition-colors hover:bg-bg-muted"
                     >
                         {t("删除此库", "Delete KB")}
                     </button>
                 </div>
-                <nav className="mt-3 flex gap-4 border-b border-border">
-                    {TABS.map((it) => (
-                        <button
-                            key={it.id}
-                            type="button"
-                            onClick={() => setTab(it.id)}
-                            className={`-mb-px border-b-2 pb-2 text-xs ${
-                                tab === it.id
-                                    ? "border-brand text-brand"
-                                    : "border-transparent text-text-secondary hover:text-text-primary"
-                            }`}
-                        >
-                            {t(it.zh, it.en)}
-                        </button>
-                    ))}
-                </nav>
+                <div className="mt-3">
+                    <SegmentedTabs
+                        tabs={TABS.map((it) => ({ id: it.id, label: t(it.zh, it.en) }))}
+                        value={tab}
+                        onChange={setTab}
+                    />
+                </div>
                 <div className="pt-4">
                     {tab === "docs" && (
                         <>
