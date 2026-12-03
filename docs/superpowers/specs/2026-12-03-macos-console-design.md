@@ -1,3 +1,19 @@
+---
+doc_id: fusion-rag/macos-console-design
+product: fusion-rag
+class: platform
+entry: service
+doc_type: guide
+title: {zh: "macOS 风格控制台设计", en: "macOS-style console redesign design doc"}
+audience: developer
+status: stable
+version: "1.0"
+updated: "2026-12-03"
+owner: "@dahai80"
+source_of_truth:
+  - docs/superpowers/specs/2026-12-03-macos-console-design.md
+---
+
 # macOS-style Console Redesign — Design Doc
 
 Date: 2026-12-03. Route chosen: **B — macOS desktop-app-style rebuild of the presentation layer** (user picked from A reskin / B rebuild / B+ shared-package rewrite).
