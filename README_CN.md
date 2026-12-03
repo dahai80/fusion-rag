@@ -250,6 +250,10 @@ Qdrant 不可达时的预期表现：**写入（ingest）响亮失败** —— u
 
 ## 更新日志
 
+### v0.8.51
+
+- **macOS 风格控制台重构（PR #170）** —— 控制台（`/shell/fusion-rag/`）重写为 macOS 桌面应用质感：红黄绿窗口 chrome + unified toolbar（健康徽章、控制台/管理切换、主题开关）、半透明 vibrancy 侧栏（`backdrop-blur`，Finder 式 KB 选中行）、KB 详情改用 macOS 分段控件、`rounded-2xl` 卡片 + 多层阴影、SF 系统字体栈、细滚动条、全面 `lucide-react` 图标。深色仍为默认，主题开关走 preset 现有 `html.light` 钩子并持久化到 `localStorage`。刻意不动：数据层（`api.ts`/`sdk.ts`/`i18n.ts`）、四态数据规范（union web UI spec §6.1）、hash 路由、共享包 `@fusion/web-ui`（其他 fusion web 模块共用其观感，不在本仓库职权内）。设计文档：`docs/superpowers/specs/2026-12-03-macos-console-design.md`。
+
 ### v0.8.50
 
 - **订单上下文增量重索引 + 验收基准实测（issue #167 后续）** —— 同一仓库第二次及以后的 `index_repo` 只拉取并返回新增/修改文件，不再全量 clone + 全量重解析：`GitLoader.clone_and_index(incremental=True)` 在持久化 per-repo clone 目录里写入 `.fusion-index-state`（上次已索引 HEAD），用 `git diff --name-only prev..HEAD` 选变更（状态仅在成功后落盘；被删文件经 `last_index_info["deleted"]` 上报 —— KB 级反索引不在本层范围）。顺带修复复用路径暴露的潜在 bug（`pull`/`rev-parse`/`diff` 缺 `git` argv 前缀必然抛错），并加 `clone()` 对缺 `--no-install-hooks` 的 git 版本的回退。`index_repo` 新增 `contextualize` 参数（默认**关**）：上下文化是每文件一次串行 LLM 调用，~28s/文件曾独占索引耗时；代码 chunk 自带符号，调用方按需开启。验收基准实测（48,130 LoC / 625 文件，真实 BGE-M3 embedding，`docs/benchmarks/order-context-bench.json`）：索引 **61.3s**（< 10 分钟）、查询 p95 **22.5 ms**（< 500 ms）、needle 命中率 **1.0**、清除 `orphan_embeddings=false`。
