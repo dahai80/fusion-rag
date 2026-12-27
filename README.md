@@ -18,6 +18,9 @@ source_of_truth:
 
 # Fusion-RAG
 
+
+Part of the **Fusion** ecosystem: local-first AI infrastructure for Apple Silicon. Fusion-KB — Apple Silicon native offline vector knowledge base backend Explore the full stack on the [dahai80 GitHub profile](https://github.com/dahai80).
+<!-- readme-search-keywords -->
 **Apple Silicon Native Offline Vector Knowledge Base Backend**
 
 Local vector knowledge base service for the Fusion-MLX ecosystem — offline by default, no data leaves your device unless you explicitly opt into the cloud embedding fallback (`FUSION_RAG_FALLBACK_URL`, empty by default).
